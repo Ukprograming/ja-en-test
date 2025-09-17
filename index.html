@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>英単語テスト（コード出題・ローカル履歴・ランキング）</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d9488">
+<style>
+  :root { --accent:#0d9488; --bg:#f7fafc; --card:#ffffff; --text:#111827; --muted:#6b7280; }
+  *{box-sizing:border-box}
+  body{font-family:system-ui, -apple-system, Segoe UI, Roboto, 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif; margin:0; background:var(--bg); color:var(--text);}
+  header{position:sticky; top:0; background:#0d9488; color:#fff; padding:10px 16px; display:flex; align-items:center; gap:10px; z-index:10;}
+  header h1{font-size:18px; margin:0; font-weight:700;}
+  header .spacer{flex:1}
+  header button{background:#0b7f73; color:#fff; border:none; padding:8px 12px; border-radius:10px; cursor:pointer}
+  main{max-width:980px; margin:18px auto; padding:0 16px 40px;}
+  nav.tabs{display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;}
+  nav.tabs button{border:1px solid #e5e7eb; background:var(--card); border-radius:14px; padding:10px 14px; cursor:pointer}
+  nav.tabs button.active{background:var(--accent); color:#fff; border-color:var(--accent);}
+  section.card{background:var(--card); border:1px solid #e5e7eb; border-radius:16px; padding:16px; box-shadow:0 2px 6px rgba(0,0,0,.05);}
+  .row{display:flex; gap:12px; align-items:center; flex-wrap:wrap;}
+  .row > *{flex:1 1 auto}
+  .pill{display:inline-block; padding:3px 8px; border-radius:999px; background:#ecfeff; color:#0e7490; font-size:12px; margin-left:6px;}
+  input[type="text"], input[type="number"], textarea, select{
+    width:100%; padding:10px 12px; border:1px solid #e5e7eb; border-radius:12px; font-size:16px; background:#fff;
+  }
+  textarea{min-height:120px; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace}
+  button.primary{background:var(--accent); border:none; color:#fff; border-radius:12px; padding:10px 14px; cursor:pointer;}
+  button.ghost{background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:10px 14px; cursor:pointer;}
+  table{width:100%; border-collapse:collapse;}
+  th, td{border-bottom:1px solid #eee; padding:8px 6px; text-align:left;}
+  th{font-weight:600; color:#374151; font-size:14px;}
+  td{font-size:14px;}
+  .muted{color:var(--muted); font-size:12px;}
+  .ok{color:#059669} .ng{color:#dc2626}
+  .hidden{display:none !important;}
+  .grid{display:grid; gap:12px;}
+  .grid.cols2{grid-template-columns:1fr 1fr}
+  @media (max-width:720px){ .grid.cols2{grid-template-columns:1fr} }
+  .badge{background:#f1f5f9; padding:4px 8px; border-radius:999px; font-size:12px; margin-right:6px;}
+  footer{margin-top:24px; color:#6b7280; font-size:12px}
+  .radio-row{display:flex; gap:12px; align-items:center; flex-wrap:wrap;}
+  .radio-row label{display:flex; align-items:center; gap:6px; background:#fff; border:1px solid #e5e7eb; padding:8px 12px; border-radius:12px; cursor:pointer;}
+</style>
+</head>
+<body>
+<header>
+  <h1>英単語テスト</h1>
+  <span class="pill" id="statusPill">ローカル保存</span>
+  <div class="spacer"></div>
+  <button id="installBtn" class="hidden">インストール</button>
+</header>
+
+<main>
+  <nav class="tabs">
+    <button class="active" data-tab="quiz">テスト</button>
+    <button data-tab="leaderboard">ランキング</button>
+    <button data-tab="history">履歴</button>
+    <button data-tab="settings">設定</button>
+  </nav>
+
+  <!-- QUIZ -->
+  <section id="quiz" class="card">
+    <div class="grid cols2">
+      <div>
+        <h2 style="margin:6px 0 8px;">問題セット</h2>
+        <div class="radio-row" role="group" aria-label="セット選択">
+          <label><input type="radio" name="setmode" value="local" checked> このテキストエリアのセットを使う</label>
+          <label><input type="radio" name="setmode" value="code"> 教員コードから取得して使う</label>
+        </div>
+
+        <!-- local mode -->
+        <div id="localBox">
+          <p class="muted" style="margin:6px 0;">CSV/JSON読込可（形式：<code>english, 日本語</code>）</p>
+          <textarea id="wordInput" placeholder="例: apple, りんご&#10;orange, オレンジ&#10;..."></textarea>
+          <div class="row">
+            <button class="ghost" id="loadSampleBtn">サンプル読込</button>
+            <button class="ghost" id="exportSetBtn">セットをJSONで保存</button>
+            <input type="file" id="importFile" accept=".json,.csv" class="hidden">
+            <button class="ghost" id="importSetBtn">セットを読み込む</button>
+          </div>
+          <div class="row" title="教師用：このテキストエリアのセットをコードで公開">
+            <input id="publishCode" type="text" placeholder="公開コード（例：E01や20240917A）">
+            <button id="publishBtn" class="ghost">このセットをコードに公開</button>
+          </div>
+          <div id="publishInfo" class="muted"></div>
+        </div>
+
+        <!-- code mode -->
+        <div id="codeBox" class="hidden">
+          <div class="row">
+            <input id="joinCode" type="text" placeholder="教員コードを入力（例：E01）">
+            <button id="fetchSetBtn" class="ghost">取得</button>
+          </div>
+          <div id="codeInfo" class="muted">未取得</div>
+        </div>
+
+        <div class="row" style="margin-top:10px;">
+          <select id="direction">
+            <option value="en-ja">英語→日本語</option>
+            <option value="ja-en">日本語→英語</option>
+            <option value="mix">ミックス</option>
+          </select>
+          <input id="numQ" type="number" min="3" max="100" step="1" value="10" title="出題数">
+          <button class="primary" id="startBtn">テスト開始</button>
+        </div>
+      </div>
+
+      <div>
+        <h2 style="margin:6px 0 8px;">問題</h2>
+        <div id="qaBox" class="card" style="background:#f8fafc; border:1px dashed #cbd5e1;">
+          <div id="qMeta" class="muted">未開始</div>
+          <div id="question" style="font-size:20px; margin:8px 0 6px; min-height:28px;"></div>
+          <input id="answer" type="text" placeholder="ここに解答">
+          <div class="row">
+            <button id="submitBtn" class="primary" disabled>解答する</button>
+            <button id="skipBtn" class="ghost" disabled>スキップ</button>
+          </div>
+          <div id="feedback" class="muted"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LEADERBOARD -->
+  <section id="leaderboard" class="card hidden">
+    <h2 style="margin:6px 0 8px;">クラス ランキング</h2>
+    <div class="row">
+      <button id="refreshLb" class="ghost">更新</button>
+      <button id="copyLbCsv" class="ghost">CSVコピー</button>
+      <span class="muted">（設定でWebアプリURLとクラスコードを指定すると取得できます）</span>
+    </div>
+    <table id="lbTable">
+      <thead><tr><th>順位</th><th>名前</th><th>得点</th><th>問題数</th><th>達成率</th><th>更新</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="history" class="card hidden">
+    <h2 style="margin:6px 0 8px;">自分の履歴</h2>
+    <div class="row">
+      <button id="exportCsv" class="ghost">CSVで保存</button>
+      <button id="clearHistory" class="ghost">履歴を削除</button>
+    </div>
+    <table id="histTable">
+      <thead><tr><th>日時</th><th>名前</th><th>クラス</th><th>方向</th><th>得点</th><th>問題数</th><th>達成率</th><th>所要秒</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="settings" class="card hidden">
+    <h2 style="margin:6px 0 8px;">設定</h2>
+    <div class="grid cols2">
+      <div>
+        <label>表示名（ニックネーム可）</label>
+        <input id="studentName" type="text" placeholder="例: Taro">
+      </div>
+      <div>
+        <label>クラスコード（シート名／学級記号など）</label>
+        <input id="classCode" type="text" placeholder="例: 2A-english">
+      </div>
+      <div class="grid">
+        <label>Google Apps Script WebアプリURL <span class="muted">(任意：ランキング送信・コード出題に使用)</span></label>
+        <input id="gasUrl" type="text" placeholder="https://script.google.com/macros/s/XXXXX/exec">
+      </div>
+    </div>
+    <div class="row" style="margin-top:10px;">
+      <button id="saveSettings" class="primary">保存</button>
+      <button id="testSend" class="ghost">ランキング送信テスト</button>
+    </div>
+    <footer class="muted">※ 個人情報は送信しません。ニックネーム推奨。シートは非公開のまま、Webアプリだけ公開する運用です。</footer>
+  </section>
+
+  <footer>
+    v2.0 — コード出題（教師がCSVセットを公開/生徒はコードで取得）＋ ローカル履歴 ＋ ランキング（Apps Script）
+  </footer>
+</main>
+
+<script>
+const $ = sel => document.querySelector(sel);
+const $$ = sel => Array.from(document.querySelectorAll(sel));
+const fmt = ts => new Date(ts).toLocaleString();
+function randInt(n){ return Math.floor(Math.random()*n); }
+function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=randInt(i+1); [a[i],a[j]]=[a[j],a[i]];} return a; }
+function csvSafe(s){ return (/^[=+\-@]/.test(String(s||'')) ? "'" + s : s ); }
+function norm(s){ return String(s||'').toLowerCase().replace(/\s+/g,' ').trim(); }
+
+const store = {
+  get k(){ return 'eq_settings_v2';},
+  get hk(){ return 'eq_history_v1';},
+  read(){ try{return JSON.parse(localStorage.getItem(this.k))||{};}catch{ return {}; } },
+  write(v){ localStorage.setItem(this.k, JSON.stringify(v)); },
+  pushHistory(rec){ const arr = this.readHist(); arr.push(rec); localStorage.setItem(this.hk, JSON.stringify(arr)); },
+  readHist(){ try{return JSON.parse(localStorage.getItem(this.hk))||[];}catch{ return []; } },
+  clearHist(){ localStorage.removeItem(this.hk); }
+};
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', ()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); deferredPrompt = e; $('#installBtn').classList.remove('hidden');
+});
+$('#installBtn').onclick = async () => { if (!deferredPrompt) return; deferredPrompt.prompt(); deferredPrompt = null; $('#installBtn').classList.add('hidden'); };
+
+$$('nav.tabs button').forEach(btn=>btn.addEventListener('click', e=>{
+  const tab = e.target.dataset.tab;
+  $$('nav.tabs button').forEach(b=>b.classList.toggle('active', b===e.target));
+  $$('main > section').forEach(sec=>sec.classList.toggle('hidden', sec.id!==tab));
+  if (tab==='history') renderHistory();
+  if (tab==='leaderboard') loadLeaderboard();
+}));
+
+const localBox = $('#localBox'), codeBox = $('#codeBox');
+$$('input[name="setmode"]').forEach(r=>r.addEventListener('change', ()=>{
+  const mode = $$('input[name="setmode"]').find(x=>x.checked).value;
+  localBox.classList.toggle('hidden', mode!=='local');
+  codeBox.classList.toggle('hidden', mode!=='code');
+}));
+
+const samples = [
+  ["apple","りんご"],["orange","オレンジ"],["grape","ぶどう"],["peach","もも"],
+  ["dog","いぬ"],["cat","ねこ"],["bird","とり"],["cow","うし"],
+  ["water","みず"],["fire","ひ"],["earth","つち"],["wind","かぜ"],
+  ["school","学校"],["teacher","先生"],["student","生徒"],["homework","宿題"],
+  ["difficult","難しい"],["easy","簡単"],["important","重要な"],["possible","可能な"]
+];
+function parseWordInput(text){
+  const lines = text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  const out = [];
+  for (const line of lines){
+    const m = line.split(',').map(s=>s.trim());
+    if (m.length>=2) out.push([m[0], m.slice(1).join(', ')]);
+  }
+  return out;
+}
+function serializeSet(arr){ return arr.map(([a,b])=>`${a}, ${b}`).join('\n'); }
+$('#loadSampleBtn').onclick = ()=>{ $('#wordInput').value = serializeSet(samples); };
+$('#exportSetBtn').onclick = ()=>{
+  const arr = parseWordInput($('#wordInput').value);
+  const blob = new Blob([JSON.stringify(arr, null, 2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'wordset.json'; a.click(); URL.revokeObjectURL(a.href);
+};
+$('#importSetBtn').onclick = ()=>$('#importFile').click();
+$('#importFile').onchange = async e => {
+  const f = e.target.files[0]; if(!f) return;
+  const ext = f.name.split('.').pop().toLowerCase();
+  const text = await f.text();
+  let arr = []; arr = (ext==='json') ? JSON.parse(text) : parseWordInput(text);
+  $('#wordInput').value = serializeSet(arr);
+};
+
+async function publishSet(){
+  const url = store.read().gasUrl; if(!url) return alert('設定でWebアプリURLを入力してください');
+  const code = $('#publishCode').value.trim();
+  if (!code) return alert('公開コードを入力してください');
+  const words = parseWordInput($('#wordInput').value || serializeSet(samples));
+  if (words.length===0) return alert('公開するセットが空です');
+  try{
+    await fetch(url, { method:'POST', body: JSON.stringify({op:'set.push', code, words}), mode:'no-cors' });
+    const data = await jsonp(`${url}?op=getSet&code=${encodeURIComponent(code)}`);
+    if (data && data.ok){
+      $('#publishInfo').textContent = `公開しました（コード: ${code} / ${data.words.length}語）`;
+    } else {
+      $('#publishInfo').textContent = '公開結果の確認に失敗しました';
+    }
+  }catch(e){
+    $('#publishInfo').textContent = '公開に失敗：' + e.message;
+  }
+}
+$('#publishBtn').onclick = publishSet;
+
+let teacherWords = null;
+async function fetchSetByCode(){
+  const url = store.read().gasUrl; if(!url) return alert('設定でWebアプリURLを入力してください');
+  const code = $('#joinCode').value.trim(); if(!code) return alert('教員コードを入力してください');
+  try{
+    const data = await jsonp(`${url}?op=getSet&code=${encodeURIComponent(code)}`);
+    if (data && data.ok){
+      teacherWords = data.words;
+      $('#codeInfo').textContent = `取得OK（${teacherWords.length}語 / 最終更新: ${new Date(data.updatedAt).toLocaleString()}）`;
+    } else {
+      teacherWords = null;
+      $('#codeInfo').textContent = 'セットが見つかりません';
+    }
+  }catch(e){
+    teacherWords = null;
+    $('#codeInfo').textContent = '取得に失敗：' + e.message;
+  }
+}
+$('#fetchSetBtn').onclick = fetchSetByCode;
+
+function jsonp(src){
+  return new Promise((resolve, reject)=>{
+    const cb = 'cb_' + Date.now() + '_' + Math.floor(Math.random()*1e6);
+    window[cb] = (data)=>{ try{ resolve(data); } finally { delete window[cb]; s.remove(); } };
+    const s = document.createElement('script');
+    s.src = src + (src.includes('?')?'&':'?') + 'callback=' + cb;
+    s.onerror = ()=>{ delete window[cb]; s.remove(); reject(new Error('JSONP失敗')); };
+    document.body.appendChild(s);
+  });
+}
+
+let quiz = null;
+function startQuiz(){
+  const name = $('#studentName').value.trim();
+  if (!name){ alert('設定で名前を入力してください'); return; }
+  const mode = $$('input[name="setmode"]').find(x=>x.checked).value;
+  let raw = [];
+  if (mode==='code'){
+    if (!teacherWords || teacherWords.length===0){ alert('コードからセットを取得してください'); return; }
+    raw = teacherWords;
+  } else {
+    raw = parseWordInput($('#wordInput').value || serializeSet(samples));
+  }
+  if (raw.length===0){ alert('問題セットが空です'); return; }
+  const n = Math.max(3, Math.min(100, parseInt($('#numQ').value||10)));
+  const dir = $('#direction').value;
+  const set = raw.map(([en, ja]) => ({ en, ja, ask: dir==='ja-en' ? 'ja' : dir==='en-ja' ? 'en' : (Math.random()<0.5?'en':'ja') }));
+  shuffle(set);
+  quiz = { set: set.slice(0, n), i: 0, correct: 0, started: Date.now(), dir };
+  $('#submitBtn').disabled = false; $('#skipBtn').disabled = false; nextQuestion();
+}
+$('#startBtn').onclick = startQuiz;
+
+function nextQuestion(){
+  if (!quiz) return;
+  if (quiz.i>=quiz.set.length) return finishQuiz();
+  const q = quiz.set[quiz.i];
+  $('#qMeta').textContent = `Q${quiz.i+1}/${quiz.set.length}`;
+  $('#feedback').textContent='';
+  $('#answer').value=''; $('#answer').focus();
+  $('#question').textContent = (q.ask==='en') ? `${q.en} の意味は？（日本語）` : `${q.ja} は英語で？`;
+}
+$('#submitBtn').onclick = ()=>{
+  if (!quiz) return;
+  const q = quiz.set[quiz.i];
+  const ans = $('#answer').value;
+  const correctAns = q.ask==='en' ? q.ja : q.en;
+  const ok = norm(ans)===norm(correctAns);
+  if (ok) quiz.correct++;
+  $('#feedback').innerHTML = ok ? `<span class="ok">◎ 正解！</span>` : `<span class="ng">× 不正解</span> 正答: <b>${correctAns}</b>`;
+  quiz.i++; setTimeout(nextQuestion, 600);
+};
+$('#skipBtn').onclick = ()=>{
+  if (!quiz) return;
+  const q = quiz.set[quiz.i];
+  const correctAns = q.ask==='en' ? q.ja : q.en;
+  $('#feedback').innerHTML = `<span class="ng">スキップ</span> 正答: <b>${correctAns}</b>`;
+  quiz.i++; setTimeout(nextQuestion, 400);
+};
+
+function finishQuiz(){
+  const elapsed = Math.round((Date.now()-quiz.started)/1000);
+  const total = quiz.set.length;
+  const rec = {
+    ts: Date.now(),
+    name: $('#studentName').value.trim(),
+    classCode: $('#classCode').value.trim() || 'default-class',
+    dir: quiz.dir,
+    score: quiz.correct,
+    total,
+    percent: Math.round(100*quiz.correct/total),
+    seconds: elapsed
+  };
+  store.pushHistory(rec);
+  renderHistory();
+  $('#feedback').innerHTML = `<b>終了</b>：得点 ${rec.score}/${rec.total}（${rec.percent}%） 所要 ${rec.seconds}s`;
+  submitToLeaderboard(rec);
+  quiz = null;
+  $('#submitBtn').disabled = true; $('#skipBtn').disabled = true;
+}
+
+function loadSettings(){
+  const s = store.read();
+  $('#studentName').value = s.name||'';
+  $('#classCode').value = s.classCode||'';
+  $('#gasUrl').value = s.gasUrl||'';
+  $('#statusPill').textContent = s.gasUrl ? 'オンライン機能ON' : 'ローカル保存';
+}
+function saveSettings(){
+  store.write({ name: $('#studentName').value.trim(), classCode: $('#classCode').value.trim(), gasUrl: $('#gasUrl').value.trim() });
+  loadSettings(); alert('保存しました');
+}
+$('#saveSettings').onclick = saveSettings;
+
+$('#testSend').onclick = ()=>{
+  const rec = { ts: Date.now(), name: ($('#studentName').value.trim()||'tester'),
+    classCode: ($('#classCode').value.trim()||'test-class'), dir: 'en-ja', score: 7, total: 10, percent: 70, seconds: 42 };
+  submitToLeaderboard(rec, true);
+};
+
+function renderHistory(){
+  const tbody = $('#histTable tbody'); tbody.innerHTML='';
+  const rows = store.readHist().slice().reverse();
+  for (const r of rows){
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${fmt(r.ts)}</td><td>${r.name}</td><td>${r.classCode}</td><td>${r.dir}</td>
+    <td>${r.score}</td><td>${r.total}</td><td>${r.percent}%</td><td>${r.seconds}</td>`;
+    tbody.appendChild(tr);
+  }
+}
+$('#exportCsv').onclick = ()=>{
+  const rows = store.readHist();
+  const header = ['ts','datetime','name','classCode','dir','score','total','percent','seconds'];
+  const lines = [header.join(',')];
+  for (const r of rows){
+    lines.push([r.ts, new Date(r.ts).toISOString(), csvSafe(r.name), csvSafe(r.classCode), r.dir, r.score, r.total, r.percent, r.seconds].join(','));
+  }
+  const blob = new Blob([lines.join('\n')], {type:'text/csv'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download='history.csv'; a.click(); URL.revokeObjectURL(a.href);
+};
+$('#clearHistory').onclick = ()=>{ if (confirm('履歴を削除しますか？')){ store.clearHist(); renderHistory(); } };
+
+async function submitToLeaderboard(rec, verbose=false){
+  const s = store.read(); const url = s.gasUrl;
+  if (!url){ if(verbose) alert('URL未設定のため送信しません'); return; }
+  try{
+    await fetch(url, { method:'POST', body: JSON.stringify(rec), mode:'no-cors' });
+    if (verbose) alert('送信リクエストを送出しました');
+  }catch(e){
+    console.warn('送信失敗', e);
+    if (verbose) alert('送信失敗: ' + e.message);
+  }
+}
+function jsonpLoader(src){
+  return new Promise((resolve, reject)=>{
+    const cb = 'lb_' + Date.now() + '_' + Math.floor(Math.random()*1e6);
+    window[cb] = (data)=>{ try{ resolve(data); } finally { delete window[cb]; s.remove(); } };
+    const s = document.createElement('script');
+    s.src = src + (src.includes('?')?'&':'?') + 'callback=' + cb;
+    s.onerror = ()=>{ delete window[cb]; s.remove(); reject(new Error('JSONP失敗')); };
+    document.body.appendChild(s);
+  });
+}
+async function loadLeaderboard(){
+  const s = store.read(); const url = s.gasUrl; const code = $('#classCode').value.trim();
+  const tbody = $('#lbTable tbody'); tbody.innerHTML='';
+  if (!url || !code){
+    const tr = document.createElement('tr'); tr.innerHTML = `<td colspan="6" class="muted">設定でWebアプリURLとクラスコードを指定してください</td>`;
+    tbody.appendChild(tr); return;
+  }
+  try{
+    const data = await jsonpLoader(`${url}?class=${encodeURIComponent(code)}&limit=100`);
+    let i=1;
+    for (const r of (data.rows||[])){
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${i++}</td><td>${r.name}</td><td>${r.score}</td><td>${r.total}</td><td>${r.percent}%</td><td>${new Date(r.ts).toLocaleString()}</td>`;
+      tbody.appendChild(tr);
+    }
+    if (!data.rows || data.rows.length===0){
+      const tr = document.createElement('tr'); tr.innerHTML = `<td colspan="6" class="muted">まだデータがありません</td>`;
+      tbody.appendChild(tr);
+    }
+  }catch(e){
+    const tr = document.createElement('tr'); tr.innerHTML = `<td colspan="6" class="muted">取得に失敗しました: ${e.message}</td>`;
+    tbody.appendChild(tr);
+  }
+}
+$('#refreshLb').onclick = loadLeaderboard;
+$('#copyLbCsv').onclick = async ()=>{
+  const rows = Array.from($('#lbTable tbody').rows).map(tr=>Array.from(tr.cells).map(td=>csvSafe(td.innerText)));
+  const csv = ['順位,名前,得点,問題数,達成率,更新'].concat(rows.map(r=>r.join(','))).join('\n');
+  await navigator.clipboard.writeText(csv);
+  alert('CSVをコピーしました');
+};
+
+window.addEventListener('DOMContentLoaded', ()=>{ loadSettings(); renderHistory(); });
+</script>
+</body>
+</html>
